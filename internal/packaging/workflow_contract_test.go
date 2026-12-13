@@ -47,12 +47,13 @@ var foundationAreaProviderPins = map[string][]string{
 	"hosting-platforms/github/rulesets":            {`source = "integrations/github"`, `version = "= 6.13.0"`},
 }
 
-// bindingManifest mirrors the tenant binding manifest (repo-bindings/v2) for
+// bindingManifest mirrors the tenant binding manifest (repo-bindings/v4) for
 // the self-consistency proofs of the canonical adoption. The home-side proof
 // against the canonical masters is owned by the verify-canonical tool; these
 // tests bind the tenant files to the manifest.
 type bindingManifest struct {
-	Home struct {
+	SchemaVersion int `json:"schemaVersion"`
+	Home          struct {
 		Repository string `json:"repository"`
 		SHA        string `json:"sha"`
 	} `json:"home"`
@@ -62,10 +63,10 @@ type bindingManifest struct {
 		SHA256 string `json:"sha256"`
 	} `json:"callers"`
 	Files struct {
-		Lefthook      fileBinding      `json:"lefthook"`
-		Gitattributes fileBinding      `json:"gitattributes"`
-		Gitignore     gitignoreBinding `json:"gitignore"`
-		Dependabot    fileBinding      `json:"dependabot"`
+		Lefthook      fileBinding       `json:"lefthook"`
+		Gitattributes fileBinding       `json:"gitattributes"`
+		Gitignore     gitignoreBinding  `json:"gitignore"`
+		Dependabot    dependabotBinding `json:"dependabot"`
 	} `json:"files"`
 	Codeowners struct {
 		Path         string `json:"path"`
@@ -78,12 +79,26 @@ type fileBinding struct {
 	SHA256 string `json:"sha256"`
 }
 
-// gitignoreBinding mirrors the schema-v2 gitignore topic: the ordered
-// fragment list (the org core always first) plus the hash of the rendered
-// governed region.
+// gitignoreBinding mirrors the gitignore topic of the binding manifest: the
+// ordered fragment list (the org core always first) plus the hash of the
+// rendered governed region.
 type gitignoreBinding struct {
 	Path      string   `json:"path"`
 	Fragments []string `json:"fragments"`
+	SHA256    string   `json:"sha256"`
+}
+
+// dependabotBinding mirrors the adoption-union dependabot topic of schema v4:
+// the managed form carries the ordered fragment list plus the hash of the
+// rendered governed file; the unmanaged form carries only a reason and is
+// proven by the physical absence of the file.
+type dependabotBinding struct {
+	Path string `json:"path"`
+	// Managed is optional in the union form: its absence is the managed
+	// default, proven by the rendered-file hash.
+	Managed   *bool    `json:"managed"`
+	Fragments []string `json:"fragments"`
+	Reason    string   `json:"reason"`
 	SHA256    string   `json:"sha256"`
 }
 
@@ -92,6 +107,9 @@ func readBindingManifest(t *testing.T) bindingManifest {
 	var manifest bindingManifest
 	if err := json.Unmarshal([]byte(readRepositoryFile(t, "repo-bindings.json")), &manifest); err != nil {
 		t.Fatalf("repo-bindings.json is not valid JSON: %v", err)
+	}
+	if manifest.SchemaVersion != 4 {
+		t.Fatalf("the manifest binds schemaVersion %d, want 4", manifest.SchemaVersion)
 	}
 	if manifest.Home.Repository != "t33n-software/repository-governance" {
 		t.Fatalf("the manifest binds home %q", manifest.Home.Repository)
@@ -114,8 +132,8 @@ func TestCanonicalCallersMatchTheBindingManifest(t *testing.T) {
 	want := map[string]string{
 		".github/workflows/ci.yml":                    "hosting-platforms/github/workflows/callers/go/ci.yml",
 		".github/workflows/codeql.yml":                "hosting-platforms/github/workflows/callers/go/codeql.yml",
-		".github/workflows/dependency-review.yml":     "hosting-platforms/github/workflows/callers/go/dependency-review.yml",
-		".github/workflows/canonical-conformance.yml": "hosting-platforms/github/workflows/callers/go/canonical-conformance.yml",
+		".github/workflows/dependency-review.yml":     "hosting-platforms/github/workflows/callers/shared/dependency-review.yml",
+		".github/workflows/canonical-conformance.yml": "hosting-platforms/github/workflows/callers/shared/canonical-conformance.yml",
 	}
 	if len(manifest.Callers) != len(want) {
 		t.Fatalf("the manifest carries %d callers, want %d", len(manifest.Callers), len(want))
@@ -149,11 +167,20 @@ func TestCanonicalFileFamilyMatchesTheBindingManifest(t *testing.T) {
 	for _, topic := range []fileBinding{
 		manifest.Files.Lefthook,
 		manifest.Files.Gitattributes,
-		manifest.Files.Dependabot,
 	} {
 		if hash := hashRepositoryFile(t, topic.Path); hash != topic.SHA256 {
 			t.Fatalf("the canonical file %s hashes to %s, want the bound %s", topic.Path, hash, topic.SHA256)
 		}
+	}
+	// The dependabot topic is the adoption-union form: the managed binding is
+	// proven by the byte hash of the rendered governed file; the unmanaged
+	// form is proven by the physical absence of the file at the bound path.
+	if manifest.Files.Dependabot.Managed == nil || *manifest.Files.Dependabot.Managed {
+		if hash := hashRepositoryFile(t, manifest.Files.Dependabot.Path); hash != manifest.Files.Dependabot.SHA256 {
+			t.Fatalf("the canonical file %s hashes to %s, want the bound %s", manifest.Files.Dependabot.Path, hash, manifest.Files.Dependabot.SHA256)
+		}
+	} else if _, err := os.Stat(repositoryPath(filepath.FromSlash(manifest.Files.Dependabot.Path))); !os.IsNotExist(err) {
+		t.Fatalf("the unmanaged dependabot binding must carry no file at %s", manifest.Files.Dependabot.Path)
 	}
 	// The gitignore topic is governed-region mode in the home verifier: the
 	// rendered region — the generated header naming the bound fragments and
@@ -1709,7 +1736,7 @@ func TestGoToolchainAndBuildToolingContract(t *testing.T) {
 		"honnef.co/go/tools/cmd/staticcheck",
 		"github.com/t33n-software/go-quality-authority/cmd/quality-gate",
 		"github.com/t33n-software/go-quality-authority/cmd/check-coverage",
-		"github.com/t33n-software/repository-governance/cmd/verify-canonical",
+		"github.com/t33n-software/repository-governance/v2/cmd/verify-canonical",
 		"github.com/t33n-software/supply-chain-governance",
 	} {
 		if !strings.Contains(toolsMod, required) {

@@ -9,13 +9,10 @@ tool (
 	github.com/t33n-software/go-quality-authority/cmd/check-coverage
 	github.com/t33n-software/go-quality-authority/cmd/quality-gate
 	github.com/t33n-software/license-hub/cmd/license
-	github.com/t33n-software/repository-governance/cmd/provision-canonical
-	github.com/t33n-software/repository-governance/cmd/verify-canonical
+	github.com/t33n-software/repository-governance/v2/cmd/verify-canonical
 	golang.org/x/vuln/cmd/govulncheck
 	honnef.co/go/tools/cmd/staticcheck
 )
-
-require github.com/t33n-software/supply-chain-governance v0.0.0-20260827105518-e2ca604c8e93
 
 require (
 	al.essio.dev/pkg/shellescape v1.6.0 // indirect
@@ -73,7 +70,8 @@ require (
 	github.com/spf13/afero v1.15.0 // indirect
 	github.com/t33n-software/go-quality-authority v1.1.0 // indirect
 	github.com/t33n-software/license-hub v1.0.0 // indirect
-	github.com/t33n-software/repository-governance v1.2.0 // indirect
+	github.com/t33n-software/repository-governance/v2 v2.0.1 // indirect
+	github.com/t33n-software/supply-chain-governance v0.0.0-20260827105518-e2ca604c8e93 // indirect
 	github.com/tidwall/jsonc v0.3.3 // indirect
 	github.com/urfave/cli/v3 v3.10.1 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
